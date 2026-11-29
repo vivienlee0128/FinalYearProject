@@ -1,0 +1,88 @@
+{
+  "name": "FYP Student Semester Attendance v2 - Emulated Daata",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "attendance-semesters-demo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d86b66e5-757c-4bb1-b8c4-c0b0cfe479b1",
+      "name": "Get Student Semester Attendance",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e57f58d3-38d7-48e1-9479-f975420975f7"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: Run Once for All Items\n// Demonstration data ONLY. No university/Qwickly API is accessed.\nconst request = $input.first().json;\nconst sisId = String(request.query?.sis_id ?? '').trim();\n\nif (!/^\\d{6,12}$/.test(sisId)) {\n  return [{ json: { success: false, error: 'Provide a numeric sis_id query parameter (6–12 digits).' } }];\n}\n\nfunction unit(code, name, present, late, absent) {\n  const totalSessions = present + late + absent;\n  // DEMO convention: late counts as attended; confirm actual university policy later.\n  const percentage = totalSessions === 0 ? null : Math.round(((present + late) / totalSessions) * 10000) / 100;\n  return { code, name, present, late, absent, totalSessions, percentage, source: 'synthetic' };\n}\n\nfunction semester({ semesterId, label, academicYear, term, intake, percentage = null, units = [] }) {\n  if (!units.length) {\n    return {\n      semesterId, label, academicYear, term, intake, percentage,\n      source: percentage === null ? 'unavailable' : 'synthetic',\n      present: null, late: null, absent: null, totalSessions: null, units: [],\n    };\n  }\n  const present = units.reduce((n, u) => n + u.present, 0);\n  const late = units.reduce((n, u) => n + u.late, 0);\n  const absent = units.reduce((n, u) => n + u.absent, 0);\n  const totalSessions = present + late + absent;\n  const calculated = totalSessions ? Math.round(((present + late) / totalSessions) * 10000) / 100 : null;\n  return {\n    semesterId, label, academicYear, term, intake,\n    percentage: calculated, source: 'synthetic',\n    present, late, absent, totalSessions, units,\n  };\n}\n\nconst semesters = [\n  semester({\n    semesterId: '2025-S1', label: 'Semester 1, 2025', academicYear: 2025, term: 1,\n    intake: 'March 2025', percentage: 83.09,\n    // Existing example percentage only; no invented historical course records.\n  }),\n  semester({\n    semesterId: '2025-S2', label: 'Semester 2, 2025', academicYear: 2025, term: 2,\n    intake: 'September 2025', percentage: 99.50,\n  }),\n  semester({\n    semesterId: '2026-S1', label: 'Semester 1, 2026', academicYear: 2026, term: 1,\n    intake: 'March 2026', percentage: null,\n  }),\n  semester({\n    semesterId: '2026-S2', label: 'Semester 2, 2026', academicYear: 2026, term: 2,\n    intake: 'September 2026',\n    // Entirely synthetic unit records for UI testing, not actual student attendance.\n    units: [\n      unit('CSS301', 'Software Project', 9, 1, 2),\n      unit('COS30045', 'Data Visualisation', 10, 1, 1),\n      unit('SWE30003', 'Software Architectures and Design', 8, 2, 2),\n      unit('COS20031', 'Data Structures and Algorithms', 11, 0, 1),\n    ],\n  }),\n];\n\nreturn [{\n  json: {\n    success: true,\n    studentSisId: sisId,\n    source: 'synthetic',\n    generatedAt: new Date().toISOString(),\n    semesters,\n  },\n}];\n"
+      },
+      "id": "ade64e23-90a6-44a6-8e0a-54993f480d09",
+      "name": "Build Synthetic Semester Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "7453cb7b-7403-48a9-a9fd-e4f1643a2013",
+      "name": "Respond with Semester Data",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        512,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get Student Semester Attendance": {
+      "main": [
+        [
+          {
+            "node": "Build Synthetic Semester Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Synthetic Semester Data": {
+      "main": [
+        [
+          {
+            "node": "Respond with Semester Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e5c0ba73-5a3e-400a-814a-182a1bcece2d",
+  "meta": {
+    "instanceId": "aeffc4f217bbb902eb3b90dd47a9269e7c540bc504a3456abd7af7a4a4676388"
+  },
+  "id": "kMA8IN8IfKEm508Z",
+  "tags": []
+}

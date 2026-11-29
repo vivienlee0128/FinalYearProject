@@ -1,0 +1,88 @@
+{
+  "name": "Student Profile API Emulator",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "student-profile-demo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "3f4fbeee-289e-4496-b29e-11fbfb02fc47",
+      "name": "Webhook",
+      "webhookId": "e4433bb3-942f-4742-8b1d-4e178629ab5f"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n/**\n * FYP SMART ATTENDANCE SYSTEM\n * 100 EMULATED STUDENT PROFILES\n *\n * n8n Code node: Student Profile Emulation\n * Mode: Run Once for All Items\n *\n * Student IDs: 900000001 - 900000100\n *\n * All generated data is synthetic.\n * No database or Qwickly write operations.\n */\n\nconst req = $input.first().json;\n\nconst sisId = String(\n  req.query?.sis_id ??\n  req.query?.sisId ??\n  req.body?.sis_id ??\n  ''\n).trim();\n\n// 1. Validate student ID\nif (!/^\\d{6,12}$/.test(sisId)) {\n  return [{\n    json: {\n      success: false,\n      isSynthetic: true,\n      message: 'Provide a numeric sis_id (6–12 digits).'\n    }\n  }];\n}\n\n// 2. Identify the demonstration student\nconst found = /^900000(\\d{3})$/.exec(sisId);\nlet number = found ? Number(found[1]) : null;\n\n// Keep previously used development IDs working\nif (sisId === '104404156') number = 101;\nif (sisId === '100000001') number = 102;\n\nif (\n  number === null ||\n  number < 1 ||\n  (found && number > 100)\n) {\n  return [{\n    json: {\n      success: false,\n      isSynthetic: true,\n      sisId,\n      message: 'Student not found in the demo dataset.'\n    }\n  }];\n}\n\n// 3. Fictional student names\nconst firstNames = [\n  'Aina', 'Daniel', 'Siti', 'Adam',\n  'Mei Ling', 'Amir', 'Grace', 'Farah',\n  'Jason', 'Nurul', 'Ryan', 'Hana',\n  'Kelvin', 'Nadia', 'David', 'Izzah',\n  'Sarah', 'Hakim', 'Michelle', 'Afiq'\n];\n\nconst lastNames = [\n  'Rahman', 'Tan', 'Lim', 'Abdullah',\n  'Lee', 'Wong', 'Ismail', 'Chong',\n  'Aziz', 'Ong', 'Yusof', 'Ng',\n  'Hassan', 'Goh', 'Ibrahim', 'Chan'\n];\n\n// 4. Demonstration programmes and units\n// Unit names/codes are sample fixtures,\n// not verified university catalogue information.\nconst programmes = [\n  {\n    code: 'BCS',\n    name: 'Bachelor of Computer Science',\n    durationYears: 3,\n    units: [\n      ['COS10022', 'Introduction to Programming'],\n      ['COS20019', 'Cloud Computing Architecture'],\n      ['COS20031', 'Computer Systems'],\n      ['SWE30003', 'Software Engineering Project'],\n      ['COS30045', 'Data Analytics'],\n      ['COS30049', 'Computing Project'],\n      ['ICT10001', 'Information Technology Fundamentals'],\n      ['MAT10001', 'Mathematics for Computing'],\n      ['STA10001', 'Statistics Fundamentals']\n    ]\n  },\n  {\n    code: 'BICT',\n    name: 'Bachelor of Information and Communication Technology',\n    durationYears: 3,\n    units: [\n      ['ICT10001', 'IT Fundamentals'],\n      ['NET10001', 'Network Fundamentals'],\n      ['ICT10002', 'Introduction to Databases'],\n      ['NET20001', 'Routing and Switching'],\n      ['SEC20001', 'Network Security'],\n      ['ICT20003', 'Systems Administration'],\n      ['NET30001', 'Enterprise Networks'],\n      ['ICT30002', 'IT Project'],\n      ['SEC30001', 'Cybersecurity Practice']\n    ]\n  },\n  {\n    code: 'BBUS',\n    name: 'Bachelor of Business',\n    durationYears: 3,\n    units: [\n      ['BUS10001', 'Business Fundamentals'],\n      ['MGT10001', 'Management Principles'],\n      ['ACC10001', 'Financial Accounting'],\n      ['ECO20001', 'Business Economics'],\n      ['MKT20001', 'Marketing Management'],\n      ['BUS20001', 'Business Analytics'],\n      ['FIN30001', 'Corporate Finance'],\n      ['MGT30001', 'Strategic Management'],\n      ['BUS30001', 'Business Project']\n    ]\n  }\n];\n\n// 5. Generate this student's identity\nconst seq = number;\nconst prog = programmes[(seq - 1) % programmes.length];\n\nconst firstName =\n  number === 101 ? 'Fredly Benny' :\n  number === 102 ? 'Test' :\n  firstNames[(seq - 1) % firstNames.length];\n\nconst lastName =\n  number === 101 ? 'Anak Vilen' :\n  number === 102 ? 'Student' :\n  lastNames[(seq * 7 + 3) % lastNames.length];\n\nconst fullName = number <= 100\n  ? `${firstName} ${lastName} (Demo ${String(number).padStart(3, '0')})`\n  : `${firstName} ${lastName}`;\n\n// 6. Emulated international student classification\nconst international =\n  seq % 4 === 0 || seq % 7 === 0;\n\nconst visaReview =\n  international && seq % 5 === 0;\n\nconst visaExpiry = international\n  ? (visaReview ? '2026-12-15' : '2028-06-30')\n  : null;\n\n// 7. Create enrolments for three semesters\n// These IDs match the existing semester emulator.\nconst semesterIds = [\n  '2025-S1',\n  '2025-S2',\n  '2026-S1'\n];\n\nconst enrolments = prog.units.map(\n  ([code, name], idx) => ({\n    unitId: `${sisId}-${code}`,\n    code,\n    name,\n    semester: semesterIds[Math.floor(idx / 3)],\n    enrolmentStatus: 'Enrolled',\n    source: 'DEMO_SYNTHETIC'\n  })\n);\n\n// 8. Build the student profile\nconst student = {\n  studentId: `DEMO-${sisId}`,\n  sisId,\n\n  firstName,\n  lastName,\n  fullName,\n\n  email: number === 101\n    ? '104404156@students.swinburne.edu.my'\n    : `demo.student${String(seq).padStart(3, '0')}@example.invalid`,\n\n  studentType: international\n    ? 'International'\n    : 'Local',\n\n  campus: 'Swinburne Sarawak (Demo)',\n  faculty: 'Demonstration Faculty',\n\n  programme: {\n    code: prog.code,\n    name: prog.name,\n    durationYears: prog.durationYears\n  },\n\n  yearOfStudy: 2,\n  semester: '2026-S1',\n\n  academicStatus:\n    seq % 13 === 0\n      ? 'On leave (Demo)'\n      : 'Active (Demo)',\n\n  enrolments,\n\n  visa: {\n    applicable: international,\n\n    status: international\n      ? (\n          visaReview\n            ? 'Review required (Demo)'\n            : 'Active (Demo)'\n        )\n      : 'Not applicable',\n\n    expiryDate: visaExpiry,\n    reviewRequired: visaReview,\n    isSynthetic: true,\n\n    note:\n      'SIMULATED DATA ONLY. ' +\n      'Not a verified visa or immigration assessment.'\n  },\n\n  isSynthetic: true\n};\n\n// 9. Return the JSON response\nreturn [{\n  json: {\n    success: true,\n    student,\n    isSynthetic: true,\n    source: 'STUDENT_PROFILE_EMULATOR',\n    message:\n      'Synthetic student profile for demonstration only.'\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "1e74ab0d-55cc-4319-9904-a1e74feea733",
+      "name": "Generate Student Dataset"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {
+          "responseCode": "={{ $json.success ? 200 : 404 }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        416,
+        0
+      ],
+      "id": "a22beff0-cf72-4303-b5f7-e7f52c64d686",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Generate Student Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Student Dataset": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "d2cafc4d-9c2e-4d02-9de5-b8eb6549864d",
+  "meta": {
+    "instanceId": "aeffc4f217bbb902eb3b90dd47a9269e7c540bc504a3456abd7af7a4a4676388"
+  },
+  "id": "OAhvAnRRWMmoKmI3",
+  "tags": []
+}

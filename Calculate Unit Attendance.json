@@ -1,0 +1,257 @@
+{
+  "name": "Calculate Unit Attendance",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a52c99ae-7021-4910-b86c-7cd0d1a1c73a",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://au.qwickly.tools/api/auth/token/",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "client_credentials"
+            },
+            {
+              "name": "client_id",
+              "value": "e4aaToBaYUhSyvM1lYwiuboY0QQwmRmBtYwGvJ0a"
+            },
+            {
+              "name": "client_secret",
+              "value": "gVeLeYuuWTohHplPtoXgaw36nsim93XgQ78Mi2GXH5CP7YnFwwRpeSonD2yJplLmVbtbva0Q6XJuJMHu7jIrejnSBdpnBTP5CxzdrRUT7rCilhV1ykI39MOYjLllFTpE"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        192,
+        -128
+      ],
+      "id": "789b94c6-6628-4cb4-87fe-316d84a30de8",
+      "name": "Get Qwickly Token"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://au.qwickly.tools/api/dashboard/v1/course/id:' + $('When Executed by Another Workflow').first().json.unit.courseId + '/status/' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Get Qwickly Token').first().json.access_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        -48
+      ],
+      "id": "8abefa5e-8ea8-4620-8c80-39071d238054",
+      "name": "Get Unit Statuses",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://au.qwickly.tools/api/dashboard/v1/course/lms_id:' + $('When Executed by Another Workflow').first().json.unit.lmsId + '/session/' }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "page_size",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "=Authorization",
+              "value": "={{ 'Bearer ' + $('Get Qwickly Token').first().json.access_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        656,
+        -64
+      ],
+      "id": "f33332ab-0ec2-4070-90ca-9c3711c4f6c1",
+      "name": "Get Unit Sessions"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst pages = $input.all();\n\nconst sessions = new Map();\n\nfor (const page of pages) {\n  const data = page.json;\n\n  const results = Array.isArray(data)\n    ? data\n    : (data.results ?? []);\n\n  for (const session of results) {\n    if (session.id == null) continue;\n\n    sessions.set(String(session.id), {\n      sessionId: session.id,\n      title: session.title,\n      method: session.method,\n      startTime: session.start_time,\n      startedBy: session.started_by?.name ?? null\n    });\n  }\n}\n\nreturn [...sessions.values()].map(session => ({\n  json: {\n    hasSession: true,\n    ...session\n  }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        -48
+      ],
+      "id": "25a2b8fb-01cc-4f10-84cc-e88d377d61f3",
+      "name": "Expand Unit Sessions"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://au.qwickly.tools/api/dashboard/v1/course/lms_id:' + $('When Executed by Another Workflow').first().json.unit.lmsId + '/session/' + $json.sessionId + '/record/' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Get Qwickly Token').first().json.access_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1040,
+        -48
+      ],
+      "id": "5e653435-7fc7-4079-a657-2f4e5a4125b6",
+      "name": "Get Unit Session Records"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst trigger = $('When Executed by Another Workflow')\n  .first().json;\n\nconst student = trigger.student;\nconst unit = trigger.unit;\n\nif (!student?.qwicklyId || !unit?.lmsId) {\n  throw new Error('Missing student or unit information');\n}\n\nconst studentId = String(student.qwicklyId);\n\n// 1. Get attendance status definitions\nconst statuses = $('Get Unit Statuses')\n  .all()\n  .flatMap(item => {\n    const data = item.json;\n    if (Array.isArray(data)) return data;\n    if (Array.isArray(data.results)) return data.results;\n    return [data];\n  });\n\nconst statusMap = new Map(\n  statuses.map(status => [String(status.id), status])\n);\n\n// 2. Get all session records\nconst pages = $input.all().flatMap(item =>\n  Array.isArray(item.json)\n    ? item.json\n    : [item.json]\n);\n\nconst allRecords = pages.flatMap(page => {\n  if (Array.isArray(page.results)) return page.results;\n  if (page.parent_session != null) return [page];\n  return [];\n});\n\n// 3. Keep only this student's records\nconst studentRecords = allRecords.filter(\n  record => String(record.user_id) === studentId\n);\n\n// 4. Deduplicate records by session\nconst recordsBySession = new Map();\n\nfor (const record of studentRecords) {\n  const key = String(record.parent_session);\n  const existing = recordsBySession.get(key);\n\n  if (!existing ||\n      String(record.time_last_edited || record.time_created || '') >=\n      String(existing.time_last_edited || existing.time_created || '')) {\n    recordsBySession.set(key, record);\n  }\n}\n\n// 5. Calculate status counts and points\nlet present = 0;\nlet absent = 0;\nlet excused = 0;\nlet scoredSessions = 0;\nlet totalPoints = 0;\n\nconst attendanceRecords = [];\n\nfor (const record of recordsBySession.values()) {\n  const status = statusMap.get(String(record.status_id));\n  const name = status?.name ?? 'Unknown';\n\n  if (name.toLowerCase() === 'present') present++;\n  if (name.toLowerCase() === 'absent') absent++;\n  if (name.toLowerCase() === 'excused') excused++;\n\n  const points = status?.points == null\n    ? null\n    : Number(status.points);\n\n  if (points !== null && Number.isFinite(points)) {\n    totalPoints += points;\n    scoredSessions++;\n  }\n\n  attendanceRecords.push({\n    sessionId: record.parent_session,\n    statusId: record.status_id,\n    status: name,\n    points\n  });\n}\n\n// 6. Calculate percentage\nconst percentage = scoredSessions > 0\n  ? Math.round((totalPoints / scoredSessions) * 100) / 100\n  : null;\n\n// 7. Count unique course sessions\nconst sessionPages = $('Get Unit Sessions')\n  .all()\n  .flatMap(item =>\n    Array.isArray(item.json)\n      ? item.json\n      : [item.json]\n  );\n\nconst sessionIds = new Set();\n\nfor (const page of sessionPages) {\n  for (const session of page.results ?? []) {\n    sessionIds.add(String(session.id));\n  }\n}\n\nconst totalSessions = sessionIds.size;\nconst recordedSessions = recordsBySession.size;\n\nreturn [{\n  json: {\n    student,\n    unit,\n    percentage,\n    present,\n    absent,\n    excused,\n    totalSessions,\n    recordedSessions,\n    scoredSessions,\n    unrecordedSessions: Math.max(\n      0,\n      totalSessions - recordedSessions\n    ),\n    status: recordedSessions === 0\n      ? 'NO_RECORDS'\n      : recordedSessions < totalSessions\n        ? 'PARTIAL_DATA'\n        : 'OK',\n    attendanceRecords\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        -48
+      ],
+      "id": "37c09ec8-23e7-4486-b080-38bbe71ff64c",
+      "name": "Calculate Unit Attendance"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $('When Executed by Another Workflow').first().json;\n\nreturn [{\n  json: {\n    student: input.student,\n    unit: input.unit,\n    percentage: null,\n    present: null,\n    absent: null,\n    excused: null,\n    totalSessions: null,\n    recordedSessions: null,\n    status: \"ATTENDANCE_SETTINGS_UNAVAILABLE\",\n    source: \"QWICKLY_API\"\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        160
+      ],
+      "id": "37e86d14-b728-42d9-8a7b-7e84247668f7",
+      "name": "Build Unavailable Result"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Get Qwickly Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Qwickly Token": {
+      "main": [
+        [
+          {
+            "node": "Get Unit Statuses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Unit Statuses": {
+      "main": [
+        [
+          {
+            "node": "Get Unit Sessions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Unavailable Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Unit Sessions": {
+      "main": [
+        [
+          {
+            "node": "Expand Unit Sessions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Unit Sessions": {
+      "main": [
+        [
+          {
+            "node": "Get Unit Session Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Unit Session Records": {
+      "main": [
+        [
+          {
+            "node": "Calculate Unit Attendance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "9a1c92a7-ca8f-43d7-8318-0ab8eea8cc4e",
+  "meta": {
+    "instanceId": "aeffc4f217bbb902eb3b90dd47a9269e7c540bc504a3456abd7af7a4a4676388"
+  },
+  "id": "XvSM37OrvlEbeplt",
+  "tags": []
+}
